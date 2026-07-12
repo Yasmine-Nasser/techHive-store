@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Your Cart — TechHive</title>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+<link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" rel="stylesheet">
+<link href="css/style.css" rel="stylesheet">
+</head>
+<body>
+
+<nav class="navbar navbar-expand-lg navbar-custom py-3">
+  <div class="container">
+    <a class="navbar-brand display-font fw-bold" href="index.html"><i class="fa-solid fa-bolt text-warning"></i> TechHive</a>
+    <div class="d-flex align-items-center gap-2">
+      <button class="theme-toggle-btn js-theme-toggle" aria-label="Toggle dark mode"><i class="fa-solid fa-moon js-theme-icon"></i></button>
+      <a href="index.html" class="btn btn-outline-accent">Continue Shopping</a>
+    </div>
+  </div>
+</nav>
+
+<section class="section-pad">
+  <div class="container">
+    <h2 class="display-font mb-4">Your Cart</h2>
+    <div class="row g-4">
+      <div class="col-12 col-lg-8">
+        <div id="cartItemsWrap"><!-- injected --></div>
+      </div>
+      <div class="col-12 col-lg-4">
+        <div class="summary-box">
+          <h5 class="mb-3">Order Summary</h5>
+          <div class="d-flex justify-content-between mb-2">
+            <span class="text-muted-custom">Subtotal</span>
+            <span id="sumSubtotal">0 EGP</span>
+          </div>
+
+          <div class="mb-3">
+            <label class="form-label small">Shipping to (Governorate)</label>
+            <select class="form-select" id="governorateSelect">
+              <option value="">Select governorate…</option>
+            </select>
+          </div>
+          <div class="d-flex justify-content-between mb-2">
+            <span class="text-muted-custom">Shipping</span>
+            <span id="sumShipping">— EGP</span>
+          </div>
+
+          <div class="mb-3">
+            <label class="form-label small">Discount Code or Gift Card</label>
+            <div class="input-group">
+              <input type="text" class="form-control" id="discountInput" placeholder="e.g. summer26">
+              <button class="btn btn-accent" id="applyDiscountBtn">Apply</button>
+            </div>
+            <div id="discountMsg" class="small mt-1"></div>
+          </div>
+          <div class="d-flex justify-content-between mb-2 text-success" id="discountRow" style="display:none;">
+            <span>Discount</span>
+            <span id="sumDiscount">- 0 EGP</span>
+          </div>
+
+          <hr>
+          <div class="d-flex justify-content-between fw-bold fs-5 mb-3">
+            <span>Total</span>
+            <span id="sumTotal">0 EGP</span>
+          </div>
+          <a href="checkout.html" class="btn btn-accent w-100 btn-lg">Checkout</a>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="js/products-data.js"></script>
+<script src="js/cart.js"></script>
+<script>
+let discountRate = 0;
+let appliedCode = "";
+
+function populateGovernorates(){
+  const sel = document.getElementById("governorateSelect");
+  GOVERNORATES.forEach(g => {
+    const opt = document.createElement("option");
+    opt.value = g.fee;
+    opt.dataset.name = g.name;
+    opt.textContent = `${g.name} — ${g.fee} EGP`;
+    sel.appendChild(opt);
+  });
+  const savedGov = localStorage.getItem("techstore_governorate");
+  if (savedGov) sel.value = savedGov;
+}
+
+function getSubtotal(){
+  return getCart().reduce((sum, item) => {
+    const p = PRODUCTS.find(pr => pr.id === item.id);
+    return p ? sum + p.price * item.qty : sum;
+  }, 0);
+}
+
+function renderCart(){
+  const cart = getCart();
+  const wrap = document.getElementById("cartItemsWrap");
+
+  if (cart.length === 0){
+    wrap.innerHTML = `<div class="summary-box text-center py-5">
+      <i class="fa-solid fa-cart-shopping fa-2x mb-3" style="color:var(--accent)"></i>
+      <p class="mb-3">Your cart is empty.</p>
+      <a href="index.html#categories" class="btn btn-accent">Start Shopping</a>
+    </div>`;
+  } else {
+    wrap.innerHTML = cart.map(item => {
+      const p = PRODUCTS.find(pr => pr.id === item.id);
+      if (!p) return "";
+      return `
+      <div class="cart-row d-flex align-items-center gap-3 border rounded-3 p-3 mb-3" style="border-color:var(--border)">
+        <img src="${p.img}" alt="${p.name}">
+        <div class="flex-grow-1">
+          <h6 class="mb-1">${p.name}</h6>
+          <div class="text-muted-custom small">${p.price.toLocaleString()} EGP each</div>
+        </div>
+        <input type="number" min="1" value="${item.qty}" class="form-control" style="width:80px" onchange="updateCartQty(${p.id}, parseInt(this.value)); refresh();">
+        <div class="fw-bold" style="width:110px; text-align:right;">${(p.price * item.qty).toLocaleString()} EGP</div>
+        <button class="btn btn-sm btn-outline-danger" onclick="removeFromCart(${p.id}); refresh();"><i class="fa-solid fa-trash"></i></button>
+      </div>`;
+    }).join("");
+  }
+  updateSummary();
+}
+
+function updateSummary(){
+  const subtotal = getSubtotal();
+  const sel = document.getElementById("governorateSelect");
+  const shipping = sel.value ? parseInt(sel.value, 10) : 0;
+
+  const discountAmount = subtotal * discountRate;
+  const total = (subtotal - discountAmount) + shipping;
+
+  document.getElementById("sumSubtotal").textContent = subtotal.toLocaleString() + " EGP";
+  document.getElementById("sumShipping").textContent = sel.value ? shipping.toLocaleString() + " EGP" : "— EGP";
+
+  const discountRow = document.getElementById("discountRow");
+  if (discountRate > 0){
+    discountRow.style.display = "flex";
+    document.getElementById("sumDiscount").textContent = "- " + discountAmount.toLocaleString() + " EGP";
+  } else {
+    discountRow.style.display = "none";
+  }
+  document.getElementById("sumTotal").textContent = Math.round(total).toLocaleString() + " EGP";
+
+  // persist selections for checkout page
+  localStorage.setItem("techstore_governorate", sel.value || "");
+  localStorage.setItem("techstore_discount_rate", discountRate);
+  localStorage.setItem("techstore_discount_code", appliedCode);
+}
+
+function refresh(){ renderCart(); }
+
+document.getElementById("applyDiscountBtn").addEventListener("click", () => {
+  const code = document.getElementById("discountInput").value.trim().toLowerCase();
+  const msg = document.getElementById("discountMsg");
+  if (code === "summer26"){
+    discountRate = 0.26;
+    appliedCode = "summer26";
+    msg.textContent = "Code applied! 26% off products (shipping not included).";
+    msg.className = "small mt-1 text-success";
+  } else if (code.length > 0){
+    discountRate = 0;
+    appliedCode = "";
+    msg.textContent = "Invalid code. No discount applied.";
+    msg.className = "small mt-1 text-danger";
+  } else {
+    discountRate = 0;
+    appliedCode = "";
+    msg.textContent = "";
+  }
+  updateSummary();
+});
+
+document.getElementById("governorateSelect").addEventListener("change", updateSummary);
+
+document.addEventListener("DOMContentLoaded", () => {
+  populateGovernorates();
+  renderCart();
+});
+</script>
+</body>
+</html>
